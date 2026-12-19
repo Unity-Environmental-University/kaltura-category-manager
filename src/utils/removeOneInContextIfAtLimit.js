@@ -28,11 +28,15 @@ export const removeOneInContextIfAtLimit = async (client, entryId, categoryName 
   // 3) From those category IDs, find any category whose name matches the requested name
   const catFilter = new kaltura.objects.CategoryFilter();
   catFilter.idIn = categoryIds.join(',');
-  catFilter.nameEqual = categoryName;
-  const catResult = await kaltura.services.category.listAction(catFilter).execute(client);
+  // CategoryFilter has no nameEqual field. Fetch all linked categories
+  // and verify the exact name and membership before removing anything.
+  const catResult = await kaltura.services.category.listAction(catFilter, pager).execute(client);
+  const linkedIds = new Set(categoryIds.map(String));
+  const categoryToRemove = catResult.objects?.find(category =>
+    category.name === categoryName && linkedIds.has(String(category.id))
+  );
 
-  if (Array.isArray(catResult.objects) && catResult.objects.length > 0) {
-    const categoryToRemove = catResult.objects[0];
+  if (categoryToRemove) {
     await kaltura.services.categoryEntry.deleteAction(entryId, categoryToRemove.id).execute(client);
     console.log(`Removed category named "${categoryName}" (id ${categoryToRemove.id}) from entry ${entryId} to free space.`);
     return true;
